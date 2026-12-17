@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2b2a">
+<title>استودیو فیلم</title>
+<style>
+:root{--bg:#f3efe6;--ink:#1d2b2a;--mut:#5d6b69;--card:#fffdf8;--line:#d9d2c1;--acc:#2f6f68;--acc2:#e2a93b}
+@media (prefers-color-scheme:dark){:root{--bg:#141c1b;--ink:#ece7da;--mut:#9aa8a5;--card:#1d2827;--line:#33423f;--acc:#5fb3a9;--acc2:#e2a93b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.8;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:16px;border-bottom:2px solid var(--ink)}
+h1{margin:0;font-size:22px}
+header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+nav{display:flex;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5;overflow-x:auto}
+nav button{flex:1;min-width:76px;padding:12px 6px;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-color:var(--acc2);font-weight:bold}
+main{padding:14px;max-width:640px;margin:auto}
+section{display:none}section.on{display:block}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+textarea,input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:15px}
+textarea{min-height:130px;resize:vertical}
+.btn{display:block;width:100%;margin-top:12px;padding:13px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;font-weight:bold;font-size:16px}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:normal;margin-top:8px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:12px;overflow:hidden}
+.shot h3{margin:0;padding:10px 12px 0;font-size:15px}
+.shot p{margin:0;padding:2px 12px 10px;font-size:14px;color:var(--mut)}
+.shot img{width:100%;display:block;background:var(--line);min-height:120px}
+.shot .row{padding:8px 12px 12px}
+.msg{margin-top:10px;font-size:14px;color:var(--mut)}
+.err{color:#c0392b}
+</style>
+</head>
+<body>
+<header><h1>استودیو فیلم</h1><p>ایده بده، چهار دستیار کار را جلو می‌برند. رایگان و بدون ثبت‌نام.</p></header>
+<nav id="nav">
+<button data-t="idea" class="on">ایده</button>
+<button data-t="script">سناریو</button>
+<button data-t="dir">کارگردان</button>
+<button data-t="img">تصویر</button>
+<button data-t="edit">ویرایش</button>
+</nav>
+<main>
+
+<section id="idea" class="on">
+<label>ایده فیلم یا ویدیو</label>
+<textarea id="ideaTxt" placeholder="مثلاً: پیرمردی در بازار شیراز هر روز یک کبوتر را غذا می‌دهد..."></textarea>
+<label>مدت یا نوع (اختیاری)</label>
+<input id="kind" placeholder="مثلاً: کلیپ ۶۰ ثانیه‌ای، انیمیشن کوتاه">
+<button class="btn" id="goScript">دستیار سناریونویس را اجرا کن</button>
+<div class="msg" id="m1"></div>
+</section>
+
+<section id="script">
+<label>سناریو (می‌توانید دستی تغییر دهید)</label>
+<textarea id="scriptTxt" style="min-height:300px"></textarea>
+<button class="btn" id="goDir">دستیار کارگردان را اجرا کن</button>
+<div class="row"><button class="btn alt" id="copyS">کپی</button><button class="btn alt" id="dlS">ذخیره فایل</button></div>
+<div class="msg" id="m2"></div>
+</section>
+
+<section id="dir">
+<div id="shots"></div>
+<button class="btn" id="goImg">دستیار تصویرساز را اجرا کن</button>
+<div class="msg" id="m3"></div>
+</section>
+
+<section id="img">
+<div id="gallery"></div>
+<div class="msg" id="m4">اول مرحله کارگردان را اجرا کنید.</div>
+</section>
+
+<section id="edit">
+<label>متن برای ویرایش</label>
+<textarea id="editTxt" placeholder="سناریو یا هر متن دیگری را اینجا بگذارید"></textarea>
+<label>چه تغییری بدهم؟</label>
+<input id="editCmd" placeholder="مثلاً: کوتاه‌تر کن، لحن را احساسی‌تر کن، دیالوگ‌ها را روان کن">
+<button class="btn" id="goEdit">دستیار ویراستار را اجرا کن</button>
+<button class="btn alt" id="useEdit">جایگزین سناریو شود</button>
+<div class="msg" id="m5"></div>
+</section>
+
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let shots=[];
+
+function tab(t){
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  window.scrollTo(0,0);
+}
+$('nav').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
+
+function save(){
+  try{localStorage.setItem('fs',JSON.stringify({i:$('ideaTxt').value,k:$('kind').value,s:$('scriptTxt').value,shots}))}catch(e){}
+}
+function load(){
+  try{
+    const d=JSON.parse(localStorage.getItem('fs')||'null');if(!d)return;
+    $('ideaTxt').value=d.i||'';$('kind').value=d.k||'';$('scriptTxt').value=d.s||'';shots=d.shots||[];
+    renderShots();
+  }catch(e){}
+}
+
+async function ask(system,user){
+  const r=await fetch('https://text.pollinations.ai/',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:'openai',messages:[{role:'system',content:system},{role:'user',content:user}]})
+  });
+  if(!r.ok)throw new Error('http');
+  return (await r.text()).trim();
+}
+
+async function run(btn,msg,fn){
+  const old=btn.textContent;btn.disabled=true;btn.textContent='در حال کار...';
+  $(msg).className='msg';$(msg).textContent='';
+  try{await fn();}
+  catch(e){$(msg).className='msg err';$(msg).textContent='اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.';}
+  btn.disabled=false;btn.textContent=old;
+}
+
+$('goScript').onclick=function(){
+  const idea=$('ideaTxt').value.trim();
+  if(!idea){$('m1').textContent='اول ایده را بنویسید.';return}
+  run(this,'m1',async()=>{
+    const t=await ask('تو یک سناریونویس حرفه‌ای هستی. به فارسی روان و ساده بنویس. خروجی: عنوان، شخصیت‌ها، و سناریو به‌صورت صحنه‌به‌صحنه با دیالوگ. توضیح اضافه نده.',
+      'ایده: '+idea+'\nنوع و مدت: '+($('kind').value||'کوتاه'));
+    $('scriptTxt').value=t;save();tab('script');
+  });
+};
+
+$('goDir').onclick=function(){
+  const s=$('scriptTxt').value.trim();
+  if(!s){$('m2').textContent='سناریو خالی است.';return}
+  run(this,'m2',async()=>{
+    const t=await ask('تو یک کارگردان هستی. سناریو را به ۶ نمای سینمایی تقسیم کن. هر نما دقیقاً در یک خط و با این قالب: عنوان کوتاه فارسی | توضیح کارگردانی فارسی شامل زاویه دوربین و نور | English image prompt, cinematic, detailed. هیچ متن دیگری ننویس.',s);
+    shots=t.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.length>=3)
+      .map(p=>({title:p[0].replace(/^[\d\.\-\*\s]+/,''),note:p[1],prompt:p.slice(2).join(' ')}));
+    if(!shots.length)throw new Error('parse');
+    save();renderShots();tab('dir');
+  });
+};
+
+function renderShots(){
+  $('shots').innerHTML=shots.map((s,i)=>
+    '<div class="shot"><h3>نما '+(i+1)+': '+esc(s.title)+'</h3><p>'+esc(s.note)+'</p></div>').join('')
+    ||'<div class="msg">اول سناریو را به کارگردان بدهید.</div>';
+  renderGallery();
+}
+function esc(x){return String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+function imgUrl(p,seed){
+  return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(p)+'?width=768&height=432&nologo=true&seed='+seed;
+}
+function renderGallery(){
+  if(!shots.length)return;
+  $('gallery').innerHTML=shots.map((s,i)=>s.seed?
+    '<div class="shot"><img src="'+imgUrl(s.prompt,s.seed)+'" alt=""><h3>'+esc(s.title)+'</h3><div class="row"><button class="btn alt" onclick="again('+i+')">تصویر جدید</button><a class="btn alt" style="text-align:center;text-decoration:none" target="_blank" href="'+imgUrl(s.prompt,s.seed)+'">باز کردن</a></div></div>':'').join('');
+  if(shots.some(s=>s.seed))$('m4').textContent='نگه‌داشتن طولانی روی تصویر، گزینه ذخیره را نشان می‌دهد.';
+}
+$('goImg').onclick=function(){
+  if(!shots.length){$('m3').textContent='اول مرحله کارگردان را اجرا کنید.';return}
+  shots.forEach(s=>s.seed=Math.floor(Math.random()*1e6));
+  save();renderGallery();tab('img');
+};
+window.again=i=>{shots[i].seed=Math.floor(Math.random()*1e6);save();renderGallery()};
+
+$('goEdit').onclick=function(){
+  const t=$('editTxt').value.trim(),c=$('editCmd').value.trim()||'متن را روان‌تر و بهتر کن';
+  if(!t){$('m5').textContent='متنی وارد نشده.';return}
+  run(this,'m5',async()=>{
+    $('editTxt').value=await ask('تو یک ویراستار فارسی هستی. متن را طبق دستور تغییر بده و فقط متن نهایی را برگردان.','دستور: '+c+'\n\nمتن:\n'+t);
+  });
+};
+$('useEdit').onclick=()=>{$('scriptTxt').value=$('editTxt').value;save();tab('script')};
+
+$('copyS').onclick=async()=>{if(window.Android){Android.share($('scriptTxt').value);return}try{await navigator.clipboard.writeText($('scriptTxt').value);$('m2').textContent='کپی شد.'}catch(e){$('scriptTxt').select()}};
+$('dlS').onclick=()=>{
+  if(window.Android){Android.share($('scriptTxt').value);return}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([$('scriptTxt').value],{type:'text/plain;charset=utf-8'}));
+  a.download='scenario.txt';a.click();
+};
+$('scriptTxt').oninput=save;$('ideaTxt').oninput=save;
+$('scriptTxt').addEventListener('focus',()=>{$('editTxt').value||($('editTxt').value=$('scriptTxt').value)});
+load();
+</script>
+</body>
+</html>
