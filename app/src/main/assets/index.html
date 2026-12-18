@@ -105,21 +105,22 @@ function load(){
     renderShots();
   }catch(e){}
 }
-</script>
+
 async function ask(system,user){
-  const r=await fetch('https://text.pollinations.ai/',{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({model:'openai',messages:[{role:'system',content:system},{role:'user',content:user}]})
-  });
-  if(!r.ok)throw new Error('http');
-  return (await r.text()).trim();
+  const body=JSON.stringify({model:'openai',messages:[{role:'system',content:system},{role:'user',content:user}]});
+  const h={'Content-Type':'application/json'};
+  const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:h,body});
+  if(r.ok){const j=await r.json();return j.choices[0].message.content.trim();}
+  const r2=await fetch('https://text.pollinations.ai/',{method:'POST',headers:h,body});
+  if(r2.ok)return (await r2.text()).trim();
+  throw new Error('HTTP '+r.status);
 }
 
 async function run(btn,msg,fn){
   const old=btn.textContent;btn.disabled=true;btn.textContent='در حال کار...';
   $(msg).className='msg';$(msg).textContent='';
   try{await fn();}
-  catch(e){$(msg).className='msg err';$(msg).textContent='اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.';}
+  catch(e){$(msg).className='msg err';$(msg).textContent='خطا: '+(e&&e.message?e.message:e);}
   btn.disabled=false;btn.textContent=old;
 }
 
@@ -188,20 +189,6 @@ $('dlS').onclick=()=>{
 $('scriptTxt').oninput=save;$('ideaTxt').oninput=save;
 $('scriptTxt').addEventListener('focus',()=>{$('editTxt').value||($('editTxt').value=$('scriptTxt').value)});
 load();
-<script>
-async function ask(system,user){
-  const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'openai',messages:[{role:'system',content:system},{role:'user',content:user}]})});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const j=await r.json();
-  return j.choices[0].message.content.trim();
-}
-async function run(btn,msg,fn){
-  const old=btn.textContent;btn.disabled=true;btn.textContent='در حال کار...';
-  $(msg).className='msg';$(msg).textContent='';
-  try{await fn();}
-  catch(e){$(msg).className='msg err';$(msg).textContent='خطا: '+(e&&e.message?e.message:e);}
-  btn.disabled=false;btn.textContent=old;
-}
 </script>
 </body>
 </html>
