@@ -37,7 +37,7 @@ canvas{display:none}
 </style>
 </head>
 <body>
-<header><h1>استودیو فیلم</h1><p>ایده بده، دستیارها کار را جلو می‌برند. رایگان و بدون ثبت‌نام.</p></header>
+<header><h1>استودیو فیلم</h1><p>ایده بده، دستیارها کار را جلو می‌برند.</p></header>
 <nav id="nav">
 <button data-t="idea" class="on">ایده</button>
 <button data-t="script">سناریو</button>
@@ -45,6 +45,7 @@ canvas{display:none}
 <button data-t="img">تصویر</button>
 <button data-t="video">ویدیو</button>
 <button data-t="edit">ویرایش</button>
+<button data-t="key">کلید</button>
 </nav>
 <main>
 
@@ -95,11 +96,24 @@ canvas{display:none}
 <div class="msg" id="m5"></div>
 </section>
 
+<section id="key">
+<label>کلید Gemini (رایگان از aistudio.google.com/apikey)</label>
+<input id="keyTxt" type="password" placeholder="کلید را اینجا جایگذاری کنید" autocomplete="off">
+<button class="btn" id="saveKey">ذخیره کلید</button>
+<button class="btn alt" id="testKey">آزمایش اتصال</button>
+<div class="msg" id="m7">کلید فقط روی همین گوشی ذخیره می‌شود. فایل APK را به کسی ندهید.</div>
+</section>
+
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let shots=[],curMsg='m1',modelCache=null,busy=false;
+let shots=[],curMsg='m1',busy=false,modelCache=null;
+const G='https://generativelanguage.googleapis.com/v1beta/';
+const PREF=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite'];
+
+function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 
 function tab(t){
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
@@ -109,46 +123,73 @@ function tab(t){
 $('nav').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
 
 function save(){
-  try{localStorage.setItem('fs',JSON.stringify({i:$('ideaTxt').value,k:$('kind').value,s:$('scriptTxt').value,shots}))}catch(e){}
+  lsSet('fs',JSON.stringify({i:$('ideaTxt').value,k:$('kind').value,s:$('scriptTxt').value,shots}));
 }
 function load(){
   try{
-    const d=JSON.parse(localStorage.getItem('fs')||'null');if(!d)return;
-    $('ideaTxt').value=d.i||'';$('kind').value=d.k||'';$('scriptTxt').value=d.s||'';shots=d.shots||[];
-    renderShots();
+    const d=JSON.parse(lsGet('fs')||'null');
+    if(d){$('ideaTxt').value=d.i||'';$('kind').value=d.k||'';$('scriptTxt').value=d.s||'';shots=d.shots||[];renderShots();}
   }catch(e){}
+  if(lsGet('gk'))$('keyTxt').value=lsGet('gk');
 }
 
-async function getModels(){
+/* ---- Gemini ---- */
+async function geminiModels(key){
   if(modelCache)return modelCache;
-  let m=[];
+  let list=[];
   try{
-    const r=await fetch('https://text.pollinations.ai/models');
-    if(r.ok){const j=await r.json();m=(Array.isArray(j)?j:[]).map(x=>typeof x==='string'?x:(x.name||x.id)).filter(Boolean);}
+    const r=await fetch(G+'models?pageSize=200',{headers:{'x-goog-api-key':key}});
+    if(r.ok){
+      const j=await r.json();
+      list=(j.models||[])
+        .filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
+        .map(m=>String(m.name).replace('models/',''))
+        .filter(n=>/flash/.test(n)&&!/image|tts|live|audio|embed|native|computer|robot/.test(n));
+    }
   }catch(e){}
-  return modelCache=m;
+  const good=lsGet('gm');
+  let c=[];
+  if(good)c.push(good);
+  PREF.forEach(p=>{if((!list.length||list.includes(p))&&!c.includes(p))c.push(p)});
+  list.forEach(n=>{if(!c.includes(n))c.push(n)});
+  if(!c.length)c=PREF.slice();
+  return modelCache=c.slice(0,4);
 }
 
 async function ask(system,user){
-  const msgs=[{role:'system',content:system},{role:'user',content:user}];
-  const tries=[...(await getModels()).slice(0,2),null];
+  const key=lsGet('gk').trim();
+  if(!key)throw new Error('اول در تب «کلید»، کلید Gemini را وارد و ذخیره کنید.');
+  const cands=await geminiModels(key);
+  const body=JSON.stringify({
+    systemInstruction:{parts:[{text:system}]},
+    contents:[{role:'user',parts:[{text:user}]}]
+  });
   let last='';
-  for(let round=0;round<3;round++){
-    let limited=0;
-    for(const mod of tries){
-      const b={messages:msgs};if(mod)b.model=mod;
+  for(const mod of cands){
+    for(let a=0;a<3;a++){
+      let r,t;
       try{
-        const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-        const t=await r.text();
-        if(r.ok){try{return JSON.parse(t).choices[0].message.content.trim()}catch(e){return t.trim()}}
-        last='HTTP '+r.status+' '+t.slice(0,150);
-        if(r.status===402||r.status===429){const m=t.match(/after (\d+)s/);limited=m?+m[1]:45;break}
-      }catch(e){last=String(e.message||e)}
+        r=await fetch(G+'models/'+mod+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body});
+        t=await r.text();
+      }catch(e){last='اتصال برقرار نشد (VPN یا اینترنت را بررسی کنید): '+(e.message||e);break}
+      if(r.ok){
+        try{
+          const j=JSON.parse(t);
+          const txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('').trim();
+          if(txt){lsSet('gm',mod);return txt}
+          last='پاسخ خالی از '+mod;
+        }catch(e){last='پاسخ نامعتبر'}
+        break;
+      }
+      last=mod+' - HTTP '+r.status+' '+t.slice(0,160);
+      if((r.status===400||r.status===401||r.status===403)&&/API key|PERMISSION|denied|invalid/i.test(t))throw new Error(last);
+      if(r.status===429||r.status===503){
+        if(a<2){for(let s=20;s>0;s--){$(curMsg).textContent='سرویس شلوغ یا محدود است. '+s+' ثانیه صبر می‌کنم...';await sleep(1000)}continue}
+      }
+      break;
     }
-    if(!limited)break;
-    for(let s=limited+2;s>0;s--){$(curMsg).textContent='محدودیت رایگان سرویس. '+s+' ثانیه صبر می‌کنم و دوباره می‌فرستم...';await sleep(1000)}
   }
-  throw new Error(last);
+  throw new Error(last||'خطای نامشخص');
 }
 
 async function run(btn,msg,fn){
@@ -160,6 +201,21 @@ async function run(btn,msg,fn){
   btn.disabled=false;btn.textContent=old;busy=false;
 }
 
+/* ---- کلید ---- */
+$('saveKey').onclick=()=>{
+  lsSet('gk',$('keyTxt').value.trim());lsSet('gm','');modelCache=null;
+  $('m7').className='msg';$('m7').textContent='ذخیره شد.';
+};
+$('testKey').onclick=function(){
+  lsSet('gk',$('keyTxt').value.trim());lsSet('gm','');modelCache=null;
+  run(this,'m7',async()=>{
+    const t=await ask('فقط یک کلمه فارسی جواب بده.','سلام');
+    $('m7').className='msg';$('m7').textContent='اتصال موفق بود. پاسخ: '+t.slice(0,40);
+    await sleep(0);
+  });
+};
+
+/* ---- دستیارها ---- */
 $('goScript').onclick=function(){
   const idea=$('ideaTxt').value.trim();
   if(!idea){$('m1').textContent='اول ایده را بنویسید.';return}
@@ -206,7 +262,7 @@ $('goImg').onclick=function(){
 };
 window.again=i=>{shots[i].seed=Math.floor(Math.random()*1e6);save();renderGallery()};
 
-/* ویدیو: زوم آرام روی هر تصویر و ضبط روی خود گوشی */
+/* ---- ویدیو: زوم آرام و ضبط روی گوشی ---- */
 function loadImg(url){
   return new Promise((ok,bad)=>{
     const i=new Image();i.crossOrigin='anonymous';
