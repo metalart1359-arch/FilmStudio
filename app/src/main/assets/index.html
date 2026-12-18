@@ -107,13 +107,32 @@ function load(){
 }
 
 async function ask(system,user){
-  const body=JSON.stringify({model:'openai',messages:[{role:'system',content:system},{role:'user',content:user}]});
   const h={'Content-Type':'application/json'};
-  const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:h,body});
-  if(r.ok){const j=await r.json();return j.choices[0].message.content.trim();}
-  const r2=await fetch('https://text.pollinations.ai/',{method:'POST',headers:h,body});
-  if(r2.ok)return (await r2.text()).trim();
-  throw new Error('HTTP '+r.status);
+  const msgs=[{role:'system',content:system},{role:'user',content:user}];
+  let models=[];
+  try{
+    const m=await fetch('https://text.pollinations.ai/models');
+    if(m.ok){
+      const j=await m.json();
+      models=(Array.isArray(j)?j:[]).map(x=>typeof x==='string'?x:(x.name||x.id)).filter(Boolean);
+    }
+  }catch(e){}
+  const tries=[...models.slice(0,2),null];
+  let last='';
+  for(const mod of tries){
+    const b={messages:msgs};
+    if(mod)b.model=mod;
+    try{
+      const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:h,body:JSON.stringify(b)});
+      const t=await r.text();
+      if(r.ok){
+        try{return JSON.parse(t).choices[0].message.content.trim();}
+        catch(e){return t.trim();}
+      }
+      last='HTTP '+r.status+' '+t.slice(0,150);
+    }catch(e){last=String(e.message||e);}
+  }
+  throw new Error(last);
 }
 
 async function run(btn,msg,fn){
